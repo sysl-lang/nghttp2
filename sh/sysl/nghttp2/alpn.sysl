@@ -33,7 +33,7 @@ import sysl.buf.{Buf, buf}
 offers_h2(offered: []const u8) -> bool
     if offered.len == 0 then return false
 
-    var name: *u8 = null
+    var name: *const u8 = null
     var namelen: u8 = 0
 
     c.select_alpn(&name, &namelen, as_ptr(offered), u32(offered.len)) == 1

@@ -221,7 +221,7 @@ struct Session
         var total: usize = 0
 
         loop
-            var p: *u8 = null
+            var p: *const u8 = null
 
             val n = c.session_mem_send2(self.s, &p)
 
@@ -603,7 +603,7 @@ private kind_of(cat: i32) -> HeaderKind =
     else if cat == c.HCAT_PUSH_RESPONSE then PushResponse
     else Trailer
 
-private on_begin_headers(s: *c.Session, f: *c.Frame, user: *u8) -> i32
+private on_begin_headers(s: *c.Session, f: *const c.Frame, user: *u8) -> i32
     var sess = held(user)
 
     sess.pending.clear()
@@ -613,10 +613,10 @@ private on_begin_headers(s: *c.Session, f: *c.Frame, user: *u8) -> i32
     // **Only a HEADERS frame is announced**: a PUSH_PROMISE also begins a block, but this binding
     // never delivers it as `Headers`, and the promise would break the rule that every
     // `BeginHeaders` is answered.
-    val hd: *c.FrameHd = ptr_cast(f)
+    val hd: *const c.FrameHd = ptr_cast(f)
 
     if hd.ty == c.FRAME_HEADERS
-        val h: *c.HeadersFrame = ptr_cast(f)
+        val h: *const c.HeadersFrame = ptr_cast(f)
 
         sess.events.push(BeginHeaders(hd.stream_id, kind_of(h.cat)))
 
@@ -631,7 +631,7 @@ end on_begin_headers
 // to the HPACK table -- leaving this end's table different from the peer's, so that every later
 // block on the connection decodes wrong. Decoding to the end costs nghttp2 one field at a time and
 // costs this side nothing.
-private on_header(s: *c.Session, f: *c.Frame, name: *u8, namelen: usize, value: *u8,
+private on_header(s: *c.Session, f: *const c.Frame, name: *const u8, namelen: usize, value: *const u8,
     valuelen: usize, flags: u8, user: *u8) -> i32
 
     var sess = held(user)
@@ -652,7 +652,7 @@ private on_header(s: *c.Session, f: *c.Frame, name: *u8, namelen: usize, value: 
     0
 end on_header
 
-private on_data_chunk(s: *c.Session, flags: u8, stream: i32, data: *u8, len: usize,
+private on_data_chunk(s: *c.Session, flags: u8, stream: i32, data: *const u8, len: usize,
     user: *u8) -> i32
 
     var sess = held(user)
@@ -692,17 +692,17 @@ end on_stream_close
 // **One callback for every frame, dispatching on `hd.ty`.** The frame is a union whose arms all
 // begin with the header, so the type byte is readable from the union's own address and the arm is
 // reached by casting the same pointer -- which is what nghttp2's own C writes as `frame->goaway`.
-private on_frame(s: *c.Session, f: *c.Frame, user: *u8) -> i32
+private on_frame(s: *c.Session, f: *const c.Frame, user: *u8) -> i32
     var sess = held(user)
 
-    val hd: *c.FrameHd = ptr_cast(f)
+    val hd: *const c.FrameHd = ptr_cast(f)
 
     val ty = hd.ty
     val flags = hd.flags
     val stream = hd.stream_id
 
     if ty == c.FRAME_HEADERS
-        val h: *c.HeadersFrame = ptr_cast(f)
+        val h: *const c.HeadersFrame = ptr_cast(f)
 
         if sess.block_over
             sess.block_over = false
@@ -716,7 +716,7 @@ private on_frame(s: *c.Session, f: *c.Frame, user: *u8) -> i32
 
             sess.events.push(Headers(stream, block, kind_of(h.cat)))
     else if ty == c.FRAME_RST_STREAM
-        val r: *c.RstStreamFrame = ptr_cast(f)
+        val r: *const c.RstStreamFrame = ptr_cast(f)
 
         sess.events.push(RstStream(stream, r.error_code))
     else if ty == c.FRAME_SETTINGS
@@ -725,11 +725,11 @@ private on_frame(s: *c.Session, f: *c.Frame, user: *u8) -> i32
         // that its own were acknowledged.
         if (flags & c.FLAG_ACK) == 0 then sess.events.push(Settings)
     else if ty == c.FRAME_GOAWAY
-        val g: *c.GoawayFrame = ptr_cast(f)
+        val g: *const c.GoawayFrame = ptr_cast(f)
 
         sess.events.push(Goaway(g.last_stream_id, g.error_code))
     else if ty == c.FRAME_WINDOW_UPDATE
-        val w: *c.WindowUpdateFrame = ptr_cast(f)
+        val w: *const c.WindowUpdateFrame = ptr_cast(f)
 
         sess.events.push(WindowUpdate(stream, w.window_size_increment))
     else if ty == c.FRAME_PING

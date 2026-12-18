@@ -64,10 +64,14 @@ opaque struct Frame
  * caller's storage need only outlive the submit call. Coming out of a callback, the bytes belong to
  * nghttp2 and are valid until the callback returns -- which is why the layer above copies them into
  * a `string` there and then.
+ *
+ * **The two pointers are `*const u8` where the header writes `uint8_t *`.** The layout is the same,
+ * and every function that takes an `nghttp2_nv` takes it `const` and never writes through the
+ * pointers; reading them back out of a callback or `hd_inflate_hd3` is the only other use.
  */
 struct Nv
-    name: *u8
-    value: *u8
+    name: *const u8
+    value: *const u8
     namelen: usize
     valuelen: usize
     flags: u8
@@ -189,14 +193,14 @@ extern "nghttp2_option_del" option_del(o: *Options)
 extern "nghttp2_option_set_no_auto_window_update" option_set_no_auto_window_update(o: *Options,
     on: i32)
 
-extern "nghttp2_session_client_new" session_client_new(out: **Session, cbs: *Callbacks,
+extern "nghttp2_session_client_new" session_client_new(out: **Session, cbs: *const Callbacks,
     user_data: *u8) -> i32
-extern "nghttp2_session_server_new" session_server_new(out: **Session, cbs: *Callbacks,
+extern "nghttp2_session_server_new" session_server_new(out: **Session, cbs: *const Callbacks,
     user_data: *u8) -> i32
-extern "nghttp2_session_client_new2" session_client_new2(out: **Session, cbs: *Callbacks,
-    user_data: *u8, o: *Options) -> i32
-extern "nghttp2_session_server_new2" session_server_new2(out: **Session, cbs: *Callbacks,
-    user_data: *u8, o: *Options) -> i32
+extern "nghttp2_session_client_new2" session_client_new2(out: **Session, cbs: *const Callbacks,
+    user_data: *u8, o: *const Options) -> i32
+extern "nghttp2_session_server_new2" session_server_new2(out: **Session, cbs: *const Callbacks,
+    user_data: *u8, o: *const Options) -> i32
 extern "nghttp2_session_del" session_del(s: *Session)
 
 extern "nghttp2_session_set_user_data" session_set_user_data(s: *Session, user_data: *u8)
@@ -206,8 +210,8 @@ extern "nghttp2_session_check_server_session" session_check_server_session(s: *S
 // pointer to nghttp2's own outgoing buffer into `out` and answers its length; the bytes are valid
 // until the next call on the session. `mem_recv2` takes what arrived and answers how much of it it
 // consumed, which is everything unless a callback asked for a pause.
-extern "nghttp2_session_mem_send2" session_mem_send2(s: *Session, out: **u8) -> isize
-extern "nghttp2_session_mem_recv2" session_mem_recv2(s: *Session, data: *u8, len: usize) -> isize
+extern "nghttp2_session_mem_send2" session_mem_send2(s: *Session, out: **const u8) -> isize
+extern "nghttp2_session_mem_recv2" session_mem_recv2(s: *Session, data: *const u8, len: usize) -> isize
 
 extern "nghttp2_session_want_read" session_want_read(s: *Session) -> i32
 extern "nghttp2_session_want_write" session_want_write(s: *Session) -> i32
@@ -253,19 +257,19 @@ extern "nghttp2_session_callbacks_new" callbacks_new(out: **Callbacks) -> i32
 extern "nghttp2_session_callbacks_del" callbacks_del(cbs: *Callbacks)
 
 extern "nghttp2_session_callbacks_set_on_frame_recv_callback" callbacks_set_on_frame_recv(cbs: *Callbacks,
-        f: *extern(*Session, *Frame, *u8) -> i32)
+        f: *extern(*Session, *const Frame, *u8) -> i32)
 
 extern "nghttp2_session_callbacks_set_on_data_chunk_recv_callback" callbacks_set_on_data_chunk_recv(cbs: *Callbacks,
-        f: *extern(*Session, u8, i32, *u8, usize, *u8) -> i32)
+        f: *extern(*Session, u8, i32, *const u8, usize, *u8) -> i32)
 
 extern "nghttp2_session_callbacks_set_on_stream_close_callback" callbacks_set_on_stream_close(cbs: *Callbacks,
         f: *extern(*Session, i32, u32, *u8) -> i32)
 
 extern "nghttp2_session_callbacks_set_on_header_callback" callbacks_set_on_header(cbs: *Callbacks,
-        f: *extern(*Session, *Frame, *u8, usize, *u8, usize, u8, *u8) -> i32)
+        f: *extern(*Session, *const Frame, *const u8, usize, *const u8, usize, u8, *u8) -> i32)
 
 extern "nghttp2_session_callbacks_set_on_begin_headers_callback" callbacks_set_on_begin_headers(cbs: *Callbacks,
-        f: *extern(*Session, *Frame, *u8) -> i32)
+        f: *extern(*Session, *const Frame, *u8) -> i32)
 
 // ## Submitting frames
 //
@@ -273,21 +277,21 @@ extern "nghttp2_session_callbacks_set_on_begin_headers_callback" callbacks_set_o
 // and `submit_response2` answer a stream id and a status respectively, which is the one asymmetry
 // worth knowing: a request opens a stream, and a response is sent on one that is already open.
 
-extern "nghttp2_submit_request2" submit_request2(s: *Session, pri: *PrioritySpec, nva: *Nv,
-    nvlen: usize, data: *DataProvider, stream_user_data: *u8) -> i32
-extern "nghttp2_submit_response2" submit_response2(s: *Session, stream_id: i32, nva: *Nv,
-    nvlen: usize, data: *DataProvider) -> i32
-extern "nghttp2_submit_trailer" submit_trailer(s: *Session, stream_id: i32, nva: *Nv,
+extern "nghttp2_submit_request2" submit_request2(s: *Session, pri: *const PrioritySpec, nva: *const Nv,
+    nvlen: usize, data: *const DataProvider, stream_user_data: *u8) -> i32
+extern "nghttp2_submit_response2" submit_response2(s: *Session, stream_id: i32, nva: *const Nv,
+    nvlen: usize, data: *const DataProvider) -> i32
+extern "nghttp2_submit_trailer" submit_trailer(s: *Session, stream_id: i32, nva: *const Nv,
     nvlen: usize) -> i32
-extern "nghttp2_submit_settings" submit_settings(s: *Session, flags: u8, iv: *SettingsEntry,
+extern "nghttp2_submit_settings" submit_settings(s: *Session, flags: u8, iv: *const SettingsEntry,
     niv: usize) -> i32
 extern "nghttp2_submit_goaway" submit_goaway(s: *Session, flags: u8, last_stream_id: i32,
-    error_code: u32, debug: *u8, debug_len: usize) -> i32
+    error_code: u32, debug: *const u8, debug_len: usize) -> i32
 extern "nghttp2_submit_rst_stream" submit_rst_stream(s: *Session, flags: u8, stream_id: i32,
     error_code: u32) -> i32
 extern "nghttp2_submit_window_update" submit_window_update(s: *Session, flags: u8, stream_id: i32,
     increment: i32) -> i32
-extern "nghttp2_submit_ping" submit_ping(s: *Session, flags: u8, opaque_data: *u8) -> i32
+extern "nghttp2_submit_ping" submit_ping(s: *Session, flags: u8, opaque_data: *const u8) -> i32
 
 // ## HPACK, on its own
 //
@@ -297,8 +301,8 @@ extern "nghttp2_submit_ping" submit_ping(s: *Session, flags: u8, opaque_data: *u
 
 extern "nghttp2_hd_deflate_new" hd_deflate_new(out: **HdDeflater, max_table: usize) -> i32
 extern "nghttp2_hd_deflate_del" hd_deflate_del(d: *HdDeflater)
-extern "nghttp2_hd_deflate_bound" hd_deflate_bound(d: *HdDeflater, nva: *Nv, nvlen: usize) -> usize
-extern "nghttp2_hd_deflate_hd2" hd_deflate_hd2(d: *HdDeflater, out: *u8, outlen: usize, nva: *Nv,
+extern "nghttp2_hd_deflate_bound" hd_deflate_bound(d: *HdDeflater, nva: *const Nv, nvlen: usize) -> usize
+extern "nghttp2_hd_deflate_hd2" hd_deflate_hd2(d: *HdDeflater, out: *u8, outlen: usize, nva: *const Nv,
     nvlen: usize) -> isize
 extern "nghttp2_hd_deflate_change_table_size" hd_deflate_change_table_size(d: *HdDeflater,
     size: usize) -> i32
@@ -306,7 +310,7 @@ extern "nghttp2_hd_deflate_change_table_size" hd_deflate_change_table_size(d: *H
 extern "nghttp2_hd_inflate_new" hd_inflate_new(out: **HdInflater) -> i32
 extern "nghttp2_hd_inflate_del" hd_inflate_del(i: *HdInflater)
 extern "nghttp2_hd_inflate_hd3" hd_inflate_hd3(i: *HdInflater, nv_out: *Nv, flags: *i32,
-    data: *u8, len: usize, final: i32) -> isize
+    data: *const u8, len: usize, final: i32) -> isize
 extern "nghttp2_hd_inflate_end_headers" hd_inflate_end_headers(i: *HdInflater) -> i32
 extern "nghttp2_hd_inflate_change_table_size" hd_inflate_change_table_size(i: *HdInflater,
     size: usize) -> i32
@@ -321,9 +325,9 @@ extern "nghttp2_hd_inflate_change_table_size" hd_inflate_change_table_size(i: *H
 extern "nghttp2_strerror" strerror(code: i32) -> *u8
 extern "nghttp2_http2_strerror" http2_strerror(code: u32) -> *u8
 extern "nghttp2_is_fatal" is_fatal(code: i32) -> i32
-extern "nghttp2_check_header_name" check_header_name(name: *u8, len: usize) -> i32
-extern "nghttp2_check_header_value" check_header_value(value: *u8, len: usize) -> i32
-extern "nghttp2_select_alpn" select_alpn(out: **u8, outlen: *u8, offered: *u8, offered_len: u32) -> i32
+extern "nghttp2_check_header_name" check_header_name(name: *const u8, len: usize) -> i32
+extern "nghttp2_check_header_value" check_header_value(value: *const u8, len: usize) -> i32
+extern "nghttp2_select_alpn" select_alpn(out: **const u8, outlen: *u8, offered: *const u8, offered_len: u32) -> i32
 
 // ## What the C compiler is asked
 //
